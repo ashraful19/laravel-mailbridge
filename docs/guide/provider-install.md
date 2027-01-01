@@ -36,7 +36,7 @@ The interactive command shows a terminal checklist and installs all selected pro
 Mailgun also installs exact HTTP client support packages:
 
 ```bash
-composer require mailgun/mailgun-php:4.4.0 symfony/http-client:7.4.8 nyholm/psr7:1.8.2
+composer require mailgun/mailgun-php:4.4.0 symfony/http-client:7.4.28 nyholm/psr7:1.8.2
 ```
 
 Exact SDK pins used by the installer:
@@ -44,14 +44,14 @@ Exact SDK pins used by the installer:
 | Provider | Composer package |
 | --- | --- |
 | SendGrid | `sendgrid/sendgrid:8.1.11` |
-| Amazon SES | `aws/aws-sdk-php:3.379.0` |
+| Amazon SES | `aws/aws-sdk-php:3.416.2` |
 | Brevo | `getbrevo/brevo-php:5.0.1` |
-| MailerSend | `mailersend/laravel-driver:3.1.0` |
+| MailerSend | `mailersend/laravel-driver:3.3.0` |
 | Resend | `resend/resend-php:1.1.0` |
 | Postmark | `wildbit/postmark-php:7.0.0` |
 | Mailchimp | `mailchimp/marketing:3.0.80` and `mailchimp/transactional:1.4.1` |
 | Kit | `convertkit/convertkitapi:2.4` |
-| MailerLite | `mailerlite/mailerlite-php:1.0.5` |
+| MailerLite | `mailerlite/mailerlite-php:1.2.0` |
 | Mailgun | `mailgun/mailgun-php:4.4.0` |
 | Mailjet | `mailjet/mailjet-apiv3-php:1.6.6` |
 | AutoSend | No external SDK — uses native REST API |

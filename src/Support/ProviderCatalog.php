@@ -31,8 +31,8 @@ final class ProviderCatalog
             'ses' => [
                 'driver' => 'ses',
                 'sdk' => 'aws/aws-sdk-php',
-                'version' => '3.379.0',
-                'install' => 'composer require aws/aws-sdk-php:3.379.0',
+                'version' => '3.416.2',
+                'install' => 'composer require aws/aws-sdk-php:3.416.2',
                 'capabilities' => ['transactional.raw', 'transactional.templates', 'transactional.tags', 'transactional.metadata'],
             ],
             'brevo' => [
@@ -45,8 +45,8 @@ final class ProviderCatalog
             'mailersend' => [
                 'driver' => 'mailersend',
                 'sdk' => 'mailersend/laravel-driver',
-                'version' => '3.1.0',
-                'install' => 'composer require mailersend/laravel-driver:3.1.0',
+                'version' => '3.3.0',
+                'install' => 'composer require mailersend/laravel-driver:3.3.0',
                 'capabilities' => ['transactional.raw', 'transactional.templates', 'transactional.tags'],
             ],
             'resend' => [
@@ -66,8 +66,8 @@ final class ProviderCatalog
             'mailerlite' => [
                 'driver' => 'mailerlite',
                 'sdk' => 'mailerlite/mailerlite-php',
-                'version' => '1.0.5',
-                'install' => 'composer require mailerlite/mailerlite-php:1.0.5',
+                'version' => '1.2.0',
+                'install' => 'composer require mailerlite/mailerlite-php:1.2.0',
                 'capabilities' => ['marketing.subscribers', 'marketing.groups', 'marketing.fields', 'marketing.subscribers.lookup', 'marketing.subscribers.delete', 'marketing.campaigns', 'webhooks.marketing'],
             ],
             'mailchimp' => [
@@ -92,7 +92,7 @@ final class ProviderCatalog
                 'driver' => 'mailgun',
                 'sdk' => 'mailgun/mailgun-php',
                 'version' => '4.4.0',
-                'install' => 'composer require mailgun/mailgun-php:4.4.0 symfony/http-client:7.4.8 nyholm/psr7:1.8.2',
+                'install' => 'composer require mailgun/mailgun-php:4.4.0 symfony/http-client:7.4.28 nyholm/psr7:1.8.2',
                 'capabilities' => ['transactional.raw', 'transactional.templates', 'transactional.tags', 'transactional.metadata', 'webhooks.transactional'],
             ],
             'mailjet' => [
