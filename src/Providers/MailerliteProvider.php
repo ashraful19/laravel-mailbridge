@@ -9,6 +9,7 @@ use Ashraful19\LaravelMailbridge\Data\Subscriber;
 use Ashraful19\LaravelMailbridge\Data\SubscriberRecord;
 use Ashraful19\LaravelMailbridge\Exceptions\UnsupportedMailbridgeFeature;
 use Ashraful19\LaravelMailbridge\Support\ProviderFailureHandler;
+use MailerLite\Exceptions\MailerLiteHttpException;
 use MailerLite\MailerLite;
 use Throwable;
 
@@ -26,7 +27,7 @@ final class MailerliteProvider extends AbstractProvider implements MarketingProv
     public function unsubscribe(string $list, string $email): MarketingResult
     {
         try {
-            $this->mailerliteClient()->groups->unAssignSubscriber($list, $email);
+            $this->mailerliteClient()->groups->unAssignSubscriber($list, $this->subscriberId($email));
 
             return new MarketingResult($this->name, 'unsubscribe', ['list' => $list]);
         } catch (Throwable $exception) {
@@ -41,6 +42,10 @@ final class MailerliteProvider extends AbstractProvider implements MarketingProv
 
             return new SubscriberRecord($this->name, $email, $response);
         } catch (Throwable $exception) {
+            if ($exception instanceof MailerLiteHttpException && $exception->getCode() === 404) {
+                return null;
+            }
+
             ProviderFailureHandler::throw($this->name, 'marketing.subscriber.lookup', $exception);
         }
     }
@@ -48,7 +53,7 @@ final class MailerliteProvider extends AbstractProvider implements MarketingProv
     public function deleteSubscriber(string $email): MarketingResult
     {
         try {
-            $this->mailerliteClient()->subscribers->delete($email);
+            $this->mailerliteClient()->subscribers->delete($this->subscriberId($email));
 
             return new MarketingResult($this->name, 'delete_subscriber');
         } catch (Throwable $exception) {
@@ -61,7 +66,7 @@ final class MailerliteProvider extends AbstractProvider implements MarketingProv
         try {
             $response = $this->mailerliteClient()->campaigns->create($this->campaignPayload($campaign));
 
-            return new MarketingResult($this->name, 'campaign_create', ['campaign_id' => $response['data']['id'] ?? null]);
+            return new MarketingResult($this->name, 'campaign_create', ['campaign_id' => $response['body']['data']['id'] ?? null]);
         } catch (Throwable $exception) {
             ProviderFailureHandler::throw($this->name, 'marketing.campaign.create', $exception);
         }
@@ -112,7 +117,7 @@ final class MailerliteProvider extends AbstractProvider implements MarketingProv
     {
         try {
             $response = $this->mailerliteClient()->subscribers->create($this->payload($subscriber));
-            $subscriberId = (string) ($response['data']['id'] ?? $subscriber->email);
+            $subscriberId = (string) ($response['body']['data']['id'] ?? $subscriber->email);
 
             if ($list !== '') {
                 $this->mailerliteClient()->groups->assignSubscriber($list, $subscriberId);
@@ -128,9 +133,18 @@ final class MailerliteProvider extends AbstractProvider implements MarketingProv
     {
         return array_filter([
             'email' => $subscriber->email,
-            'name' => $subscriber->name,
-            'fields' => $subscriber->fields,
+            // MailerLite ignores a name outside `fields`.
+            'fields' => array_merge(
+                $subscriber->name !== null ? ['name' => $subscriber->name] : [],
+                $subscriber->fields,
+            ),
         ], fn ($value) => $value !== null && $value !== []);
+    }
+
+    /** MailerLite finds a subscriber by email, but its other calls need the id. */
+    private function subscriberId(string $email): string
+    {
+        return (string) $this->mailerliteClient()->subscribers->find($email)['body']['data']['id'];
     }
 
     private function mailerliteClient(): mixed

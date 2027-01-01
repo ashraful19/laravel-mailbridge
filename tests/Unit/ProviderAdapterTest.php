@@ -27,7 +27,17 @@ use Ashraful19\LaravelMailbridge\Providers\SendgridProvider;
 use Ashraful19\LaravelMailbridge\Providers\SesProvider;
 use Ashraful19\LaravelMailbridge\Support\TransactionalMessageNormalizer;
 use Ashraful19\LaravelMailbridge\Tests\TestCase;
+use Brevo\Brevo;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Mail\Mailable;
+use MailerLite\Common\HttpLayer as MailerLiteHttpLayer;
+use MailerLite\MailerLite;
+use MailerSend\Common\HttpLayer;
+use MailerSend\MailerSend;
 use ReflectionProperty;
 
 final class ProviderAdapterTest extends TestCase
@@ -307,6 +317,20 @@ final class ProviderAdapterTest extends TestCase
         $this->assertSame(['name' => 'Ash'], $params->getPersonalization()[0]->toArray()['data']);
     }
 
+    public function test_mailersend_reads_the_message_id_from_the_response_header(): void
+    {
+        $http = new Client(['handler' => new MockHandler([
+            new Response(202, ['x-message-id' => '5e42957d51f1d94a1070a733']),
+            // Every recipient is suppressed: MailerSend accepts the request, sends nothing and returns no id.
+            new Response(202, ['content-type' => 'application/json'], '{"message":"There are some warnings for your request.","warnings":[{"type":"ALL_SUPPRESSED"}]}'),
+        ])]);
+        $sdk = new MailerSend(['api_key' => 'key'], new HttpLayer(['api_key' => 'key', 'debug' => false], $http));
+        $provider = new MailersendProvider('mailersend', ['api_key' => 'key'], $this->app, $sdk);
+
+        $this->assertSame('5e42957d51f1d94a1070a733', $provider->send($this->message())->messageId);
+        $this->assertNull($provider->send($this->message())->messageId);
+    }
+
     public function test_mailerlite_maps_subscriber_payload(): void
     {
         $subscriber = Subscriber::make('a@example.com')->name('Ash')->field('company', 'Converlo');
@@ -315,9 +339,65 @@ final class ProviderAdapterTest extends TestCase
 
         $this->assertSame([
             'email' => 'a@example.com',
-            'name' => 'Ash',
-            'fields' => ['company' => 'Converlo'],
+            'fields' => ['name' => 'Ash', 'company' => 'Converlo'],
         ], $payload);
+    }
+
+    public function test_mailerlite_uses_the_ids_from_the_response(): void
+    {
+        $requests = [];
+        $provider = $this->mailerliteOnFakeNetwork([
+            $this->jsonResponse(201, '{"data":{"id":"31986843064993537"}}'),
+            $this->jsonResponse(200, '{"data":{"id":"group-id"}}'),
+            $this->jsonResponse(201, '{"data":{"id":"456"}}'),
+        ], $requests);
+
+        $subscribed = $provider->subscribe('group-id', Subscriber::make('a@example.com'));
+        $campaign = $provider->createCampaign(Campaign::make('Launch')->subject('Hello')->html('<p>Hello</p>')->from('sender@example.com')->list('group-id'));
+
+        $this->assertSame('31986843064993537', $subscribed->metadata['subscriber_id']);
+        $this->assertSame('456', $campaign->metadata['campaign_id']);
+        $this->assertSame([
+            'POST /api/subscribers',
+            'POST /api/subscribers/31986843064993537/groups/group-id',
+            'POST /api/campaigns',
+        ], $this->sent($requests));
+    }
+
+    public function test_mailerlite_unsubscribes_and_deletes_by_id(): void
+    {
+        $requests = [];
+        $provider = $this->mailerliteOnFakeNetwork([
+            $this->jsonResponse(200, '{"data":{"id":"31986843064993537"}}'),
+            new Response(204),
+            $this->jsonResponse(200, '{"data":{"id":"31986843064993537"}}'),
+            new Response(204),
+        ], $requests);
+
+        $provider->unsubscribe('group-id', 'a@example.com');
+        $provider->deleteSubscriber('a@example.com');
+
+        $this->assertSame([
+            'GET /api/subscribers/a@example.com',
+            'DELETE /api/subscribers/31986843064993537/groups/group-id',
+            'GET /api/subscribers/a@example.com',
+            'DELETE /api/subscribers/31986843064993537',
+        ], $this->sent($requests));
+    }
+
+    public function test_mailerlite_returns_null_when_the_subscriber_does_not_exist(): void
+    {
+        $provider = $this->mailerliteOnFakeNetwork([$this->jsonResponse(404, '{"message":"Resource not found."}')]);
+
+        $this->assertNull($provider->getSubscriber('a@example.com'));
+    }
+
+    public function test_mailerlite_outage_is_a_transient_failure(): void
+    {
+        $provider = $this->mailerliteOnFakeNetwork([$this->jsonResponse(503, '{"message":"Service Unavailable"}')]);
+
+        $this->expectException(ProviderTransientException::class);
+        $provider->subscribe('group-id', Subscriber::make('a@example.com'));
     }
 
     public function test_brevo_maps_campaign_payload(): void
@@ -329,6 +409,14 @@ final class ProviderAdapterTest extends TestCase
         $this->assertSame('Launch', $payload['name']);
         $this->assertSame('Hello', $payload['subject']);
         $this->assertSame(['email' => 'sender@example.com', 'name' => 'Sender'], $payload['sender']);
+    }
+
+    public function test_brevo_returns_null_when_the_subscriber_does_not_exist(): void
+    {
+        $http = new Client(['handler' => new MockHandler([$this->jsonResponse(404, '{"code":"document_not_found","message":"Contact does not exist"}')])]);
+        $provider = new BrevoProvider('brevo', ['api_key' => 'key'], $this->app, contactsApi: (new Brevo('key', ['client' => $http]))->contacts);
+
+        $this->assertNull($provider->getSubscriber('a@example.com'));
     }
 
     public function test_brevo_rejects_non_numeric_list_ids(): void
@@ -588,6 +676,27 @@ final class ProviderAdapterTest extends TestCase
 
         $this->assertArrayNotHasKey('firstName', $payload);
         $this->assertArrayNotHasKey('lastName', $payload);
+    }
+
+    /** The real SDK, so a change in its responses or exceptions shows up here. */
+    private function mailerliteOnFakeNetwork(array $responses, array &$requests = []): MailerliteProvider
+    {
+        $handler = HandlerStack::create(new MockHandler($responses));
+        $handler->push(Middleware::history($requests));
+        $options = ['api_key' => 'key', 'debug' => false];
+        $sdk = new MailerLite($options, new MailerLiteHttpLayer($options, new Client(['handler' => $handler])));
+
+        return new MailerliteProvider('mailerlite', ['api_key' => 'key'], $this->app, $sdk);
+    }
+
+    private function jsonResponse(int $status, string $body): Response
+    {
+        return new Response($status, ['content-type' => 'application/json'], $body);
+    }
+
+    private function sent(array $requests): array
+    {
+        return array_map(fn (array $entry) => $entry['request']->getMethod().' '.$entry['request']->getUri()->getPath(), $requests);
     }
 
     private function message(): TransactionalMessage

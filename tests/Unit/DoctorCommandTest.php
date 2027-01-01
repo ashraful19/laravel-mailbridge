@@ -51,4 +51,33 @@ final class DoctorCommandTest extends TestCase
         $this->artisan('mailbridge:doctor')
             ->assertExitCode(1);
     }
+
+    public function test_doctor_passes_when_the_providers_in_use_are_ready(): void
+    {
+        config()->set('mailbridge.providers', [
+            'mailersend' => ['api_key' => 'key'],
+            'mailerlite' => ['api_key' => 'key'],
+        ]);
+        config()->set('mailbridge.default.transactional', 'mailersend');
+        config()->set('mailbridge.default.marketing', 'mailerlite');
+
+        $this->artisan('mailbridge:doctor')
+            ->doesntExpectOutputToContain('sendgrid')
+            ->assertExitCode(0);
+    }
+
+    public function test_doctor_checks_fallback_providers(): void
+    {
+        config()->set('mailbridge.providers', [
+            'mailersend' => ['api_key' => 'key'],
+            'resend' => ['api_key' => null],
+        ]);
+        config()->set('mailbridge.default.transactional', 'mailersend');
+        config()->set('mailbridge.default.marketing', 'array');
+        config()->set('mailbridge.fallbacks.transactional', ['resend']);
+
+        $this->artisan('mailbridge:doctor')
+            ->expectsOutputToContain('resend: missing api_key')
+            ->assertExitCode(1);
+    }
 }

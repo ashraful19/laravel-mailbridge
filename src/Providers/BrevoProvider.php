@@ -18,6 +18,7 @@ use Brevo\Contacts\Requests\CreateContactRequest;
 use Brevo\Contacts\Requests\RemoveContactFromListRequest;
 use Brevo\EmailCampaigns\Requests\CreateEmailCampaignRequest;
 use Brevo\EmailCampaigns\Requests\UpdateEmailCampaignRequest;
+use Brevo\Exceptions\BrevoApiException;
 use Brevo\TransactionalEmails\Requests\SendTransacEmailRequest;
 use Brevo\TransactionalEmails\Types\SendTransacEmailRequestAttachmentItem;
 use Brevo\TransactionalEmails\Types\SendTransacEmailRequestBccItem;
@@ -104,6 +105,10 @@ final class BrevoProvider extends AbstractProvider implements TransactionalProvi
 
             return new SubscriberRecord($this->name, $email, method_exists($record, 'jsonSerialize') ? $record->jsonSerialize() : (array) $record);
         } catch (Throwable $exception) {
+            if ($exception instanceof BrevoApiException && $exception->getCode() === 404) {
+                return null;
+            }
+
             ProviderFailureHandler::throw($this->name, 'marketing.subscriber.lookup', $exception);
         }
     }

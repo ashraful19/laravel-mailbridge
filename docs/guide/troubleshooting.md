@@ -6,7 +6,7 @@ Run `mailbridge:doctor` first:
 php artisan mailbridge:doctor
 ```
 
-It checks missing SDKs, wrong SDK versions, missing provider runtime keys, unsupported providers, and fallback config.
+It checks your default and fallback providers for missing SDKs, wrong SDK versions, and missing provider runtime keys. It also reports unsupported providers.
 
 ## Provider Setup
 

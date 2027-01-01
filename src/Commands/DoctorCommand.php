@@ -17,8 +17,14 @@ final class DoctorCommand extends Command
         $failed = false;
         $runtimeProviders = (array) config('mailbridge.providers', []);
         $providers = ProviderCatalog::all();
+        $used = array_filter([
+            config('mailbridge.default.transactional'),
+            config('mailbridge.default.marketing'),
+            ...config('mailbridge.fallbacks.transactional', []),
+            ...config('mailbridge.fallbacks.marketing', []),
+        ]);
 
-        foreach ($providers as $name => $metadata) {
+        foreach (array_intersect_key($providers, array_flip($used)) as $name => $metadata) {
             $appConfig = (array) ($runtimeProviders[$name] ?? []);
             $provider = array_replace($metadata, array_diff_key($appConfig, $metadata));
             $sdkPackages = $provider['sdk_packages'] ?? null;
@@ -100,6 +106,7 @@ final class DoctorCommand extends Command
             return null;
         }
 
-        return \Composer\InstalledVersions::getPrettyVersion($package);
+        // Some packages tag releases as "v3.3.0"; the catalog has no "v".
+        return ltrim((string) \Composer\InstalledVersions::getPrettyVersion($package), 'v');
     }
 }
