@@ -36,7 +36,10 @@ final class MailersendProvider extends AbstractProvider implements Transactional
         try {
             $response = $this->mailersendClient()->email->send($params);
 
-            return new SendResult($this->name, $response['message_id'] ?? $response['id'] ?? null, $response);
+            // MailerSend returns the id in a header, and only when it really sends the email.
+            $messageId = ($response['response'] ?? null)?->getHeaderLine('x-message-id') ?: null;
+
+            return new SendResult($this->name, $messageId, $response);
         } catch (Throwable $exception) {
             ProviderFailureHandler::throw($this->name, 'transactional.send', $exception);
         }

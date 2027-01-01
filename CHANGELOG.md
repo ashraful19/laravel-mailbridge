@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **MailerLite subscriber names were lost.** The name was sent outside `fields`, where
+  MailerLite ignores it.
+- **MailerLite ids were never read from the response.** `createCampaign()` returned no
+  `campaign_id`, and `subscribe()` returned the email as `subscriber_id` and used it to
+  add the subscriber to the group.
+- **MailerLite `unsubscribe()` and `deleteSubscriber()` use the subscriber id.** MailerLite
+  documents only the id for these calls, so both look it up by email first.
+- **`getSubscriber()` returns `null` for an unknown subscriber** with MailerLite and Brevo,
+  as documented. It threw an exception before.
+- **MailerSend results had no `messageId`.** It is now read from the `x-message-id` header.
+  It stays `null` when every recipient is suppressed, because MailerSend then sends nothing.
+- **`mailbridge:doctor` checks only the providers you use**: the default and fallback
+  providers. It no longer fails because of the other providers, or because an SDK tags its
+  releases with a "v".
+
+### Changed
+
+- **New tested SDK versions.** Update the SDKs you use together with this package:
+  - `mailersend/laravel-driver` `3.1.0` → `3.3.0`
+  - `mailerlite/mailerlite-php` `1.0.5` → `1.2.0`
+  - `aws/aws-sdk-php` `3.379.0` → `3.416.2` (the old version has known security issues)
+  - `symfony/http-client` `7.4.8` → `7.4.28` (the old version has known security issues)
+
 ## [2.0.5] - 2026-07-17
 
 ### Fixed

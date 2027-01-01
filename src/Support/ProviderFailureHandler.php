@@ -50,16 +50,17 @@ final class ProviderFailureHandler
             return (int) $exception->getStatusCode();
         }
 
-        if (method_exists($exception, 'getErrorCode')) {
-            return (int) $exception->getErrorCode();
-        }
-
         if (method_exists($exception, 'getResponse')) {
             $response = $exception->getResponse();
 
             if (is_object($response) && method_exists($response, 'getStatusCode')) {
                 return (int) $response->getStatusCode();
             }
+        }
+
+        // Checked after the response: Resend returns the HTTP status here, MailerLite its own error code.
+        if (method_exists($exception, 'getErrorCode')) {
+            return (int) $exception->getErrorCode();
         }
 
         $code = (int) $exception->getCode();
